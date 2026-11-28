@@ -5,22 +5,26 @@ if (typeof window !== "undefined") {
   throw new Error("storage.ts must only be imported server-side");
 }
 
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+function getGiftImageStorage() {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !supabaseServiceRoleKey) {
+    throw new Error(
+      "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set to use gift image storage."
+    );
+  }
 
-if (!supabaseUrl || !supabaseServiceRoleKey) {
-  throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be set");
+  return {
+    client: createClient(supabaseUrl, supabaseServiceRoleKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+        detectSessionInUrl: false,
+      },
+    }),
+    bucket: process.env.SUPABASE_STORAGE_BUCKET || "gifts",
+  };
 }
-
-const bucket = process.env.SUPABASE_STORAGE_BUCKET || "gifts";
-
-const supabase = createClient(supabaseUrl, supabaseServiceRoleKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-    detectSessionInUrl: false,
-  },
-});
 
 const imageExtensions: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -89,10 +93,13 @@ export async function uploadGiftImage(
 
   const path = `gifts/${userId}/${crypto.randomUUID()}.${extension}`;
 
-  const { error } = await supabase.storage.from(bucket).upload(path, file, {
-    upsert: false,
-    contentType,
-  });
+  const { client, bucket } = getGiftImageStorage();
+  const { error } = await client.storage
+    .from(bucket)
+    .upload(path, file, {
+      upsert: false,
+      contentType,
+    });
 
   if (error) {
     throw error;
@@ -102,7 +109,10 @@ export async function uploadGiftImage(
 }
 
 export async function getSignedUrl(path: string): Promise<string> {
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
+  const { client, bucket } = getGiftImageStorage();
+  const { data, error } = await client.storage
+    .from(bucket)
+    .createSignedUrl(path, 3600);
 
   if (error) {
     throw error;
@@ -112,7 +122,8 @@ export async function getSignedUrl(path: string): Promise<string> {
 }
 
 export async function deleteGiftImage(path: string): Promise<void> {
-  const { error } = await supabase.storage.from(bucket).remove([path]);
+  const { client, bucket } = getGiftImageStorage();
+  const { error } = await client.storage.from(bucket).remove([path]);
 
   if (error) {
     throw error;

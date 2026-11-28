@@ -43,6 +43,13 @@
       "when": 1792320514416,
       "tag": "0005_private_gift_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795896303353,
+      "tag": "0006_families",
+      "breakpoints": true
     }
   ]
 }

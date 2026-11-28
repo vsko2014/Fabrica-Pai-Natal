@@ -10,6 +10,7 @@ Developed as a personal project to practise software engineering, explore modern
 
 - 🎁 Create and manage personal gift wishlists.
 - 👨‍👩‍👧‍👦 Explore gift suggestions from family members.
+- 👥 Create multiple families, switch between them, and manage members as the family creator.
 - 🖼️ Add images, prices, and product links.
 - 🔎 Preview product images fetched from a product URL before choosing to save them.
 - 🔐 Private authentication and access control.
