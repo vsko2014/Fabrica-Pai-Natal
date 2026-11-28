@@ -7,8 +7,9 @@ import { GiftIcon } from "@/components/ui/GiftIcon";
 import { AppShell } from "@/components/layout/AppShell";
 import { PageSkeleton } from "@/components/ui/PageSkeleton";
 import { db } from "@/lib/db";
-import { user } from "@/db/schema";
-import { asc, ne } from "drizzle-orm";
+import { familyMembers, user } from "@/db/schema";
+import { and, asc, eq, ne } from "drizzle-orm";
+import { getFamilyContext } from "@/lib/family-context";
 
 export const instant = false;
 
@@ -37,16 +38,30 @@ async function AuthenticatedNovaPrendaPage({ searchParams }: Props) {
     );
   }
 
+  const context = await getFamilyContext(session.user.id);
+  if (!context.activeFamily) redirect("/familias");
+  const family = context.activeFamily;
   const users = await db
     .select({ id: user.id, name: user.name })
-    .from(user)
-    .where(ne(user.id, session.user.id))
+    .from(familyMembers)
+    .innerJoin(user, eq(familyMembers.userId, user.id))
+    .where(
+      and(
+        eq(familyMembers.familyId, family.id),
+        ne(user.id, session.user.id)
+      )
+    )
     .orderBy(asc(user.name));
   const initialListType =
     params.kind === "offer" ? "offer" : "wish";
 
   return (
-    <AppShell userName={session.user.name} userId={session.user.id}>
+    <AppShell
+      userName={session.user.name}
+      userId={session.user.id}
+      families={context.families}
+      selectedFamilyId={family.id}
+    >
       <div className="mx-auto max-w-lg">
         <div className="mb-6 flex items-center gap-3">
           <GiftIcon className="h-8 w-8 shrink-0 text-fpn-gold" />

@@ -2,20 +2,40 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { authClient } from "@/lib/auth-client";
 import { GiftIcon } from "@/components/ui/GiftIcon";
 import { AppHelpTutorial } from "./AppHelpTutorial";
 import { AlertModal } from "@/components/ui/AlertModal";
+import { selectFamilyAction } from "@/app/actions/family-actions";
+import type { FamilyOption } from "@/lib/family-context";
 
 type Props = {
   userName: string;
   userId: string;
+  families: FamilyOption[];
+  selectedFamilyId?: string;
 };
 
-export function AppHeader({ userName }: Props) {
+export function AppHeader({
+  userName,
+  families,
+  selectedFamilyId,
+}: Props) {
   const router = useRouter();
   const [error, setError] = useState("");
+  const [switchingFamily, startSwitchingFamily] = useTransition();
+
+  function handleFamilyChange(familyId: string) {
+    startSwitchingFamily(async () => {
+      const result = await selectFamilyAction(familyId);
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      router.refresh();
+    });
+  }
 
   async function handleLogout() {
     setError("");
@@ -61,7 +81,7 @@ export function AppHeader({ userName }: Props) {
           </div>
         </Link>
 
-        <nav aria-label="Listas de prendas" className="order-3 flex w-full items-center justify-center gap-2 sm:order-none sm:w-auto">
+        <nav aria-label="Navegação" className="order-3 flex w-full flex-wrap items-center justify-center gap-2 sm:order-none sm:w-auto">
           <Link
             href="/prendas"
             className="rounded-lg px-3 py-2 text-sm text-fpn-cream/80 transition-colors hover:bg-white/5 hover:text-fpn-cream"
@@ -74,9 +94,33 @@ export function AppHeader({ userName }: Props) {
           >
             Quero oferecer
           </Link>
+          <Link
+            href="/familias"
+            className="rounded-lg px-3 py-2 text-sm text-fpn-cream/80 transition-colors hover:bg-white/5 hover:text-fpn-cream"
+          >
+            Famílias
+          </Link>
         </nav>
 
         <div className="flex items-center gap-3">
+          {families.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-fpn-snow/70">
+              <span className="sr-only">Família ativa</span>
+              <select
+                aria-label="Família ativa"
+                value={selectedFamilyId ?? ""}
+                disabled={switchingFamily}
+                onChange={(event) => handleFamilyChange(event.target.value)}
+                className="min-h-10 max-w-36 rounded-lg border border-fpn-gold/30 bg-fpn-green px-2 py-2 text-fpn-cream focus:border-fpn-gold focus:outline-none sm:max-w-48"
+              >
+                {families.map((family) => (
+                  <option key={family.id} value={family.id}>
+                    {family.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <AppHelpTutorial />
           {error && (
             <AlertModal

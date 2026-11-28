@@ -19,7 +19,7 @@
     "@supabase/supabase-js": "^2.118.0",
     "better-auth": "^1.7.10",
     "drizzle-orm": "^0.45.4",
-    "next": "16.4.1",
+    "next": "16.4.6",
     "nodemailer": "^10.1.1",
     "postgres": "^3.4.9",
     "react": "19.3.0",

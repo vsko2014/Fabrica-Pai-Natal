@@ -3,13 +3,14 @@ import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { gifts, user } from "@/db/schema";
+import { familyMembers, gifts, user } from "@/db/schema";
 import { and, asc, desc, eq, gte, lte, ne, or, sql } from "drizzle-orm";
 import { getSignedUrl } from "@/lib/storage";
 import { GiftsList } from "@/components/gifts/GiftsList";
 import { AppShell } from "@/components/layout/AppShell";
 import { giftPriceSchema, giftStatusSchema } from "@/lib/validation";
 import { PageSkeleton } from "@/components/ui/PageSkeleton";
+import { getFamilyContext } from "@/lib/family-context";
 
 export const instant = false;
 
@@ -50,13 +51,18 @@ async function AuthenticatedPrendasPage({
     redirect("/login?returnTo=%2Fprendas");
   }
 
-  const [params, users] = await Promise.all([
+  const [params, context] = await Promise.all([
     searchParams,
-    db
-      .select({ id: user.id, name: user.name })
-      .from(user)
-      .orderBy(asc(user.name)),
+    getFamilyContext(session.user.id),
   ]);
+  if (!context.activeFamily) redirect("/familias");
+  const family = context.activeFamily;
+  const users = await db
+    .select({ id: user.id, name: user.name })
+    .from(familyMembers)
+    .innerJoin(user, eq(familyMembers.userId, user.id))
+    .where(eq(familyMembers.familyId, family.id))
+    .orderBy(asc(user.name));
 
   const requestedOwner = getParam(params.owner);
   const validPerson = users.some((person) => person.id === requestedOwner);
@@ -118,6 +124,7 @@ async function AuthenticatedPrendasPage({
   }
 
   const filters = [];
+  filters.push(eq(gifts.familyId, family.id));
   filters.push(eq(gifts.listType, "wish"));
   if (ownerId) filters.push(eq(gifts.userId, ownerId));
   if (activeStatus === "hidden") {
@@ -180,7 +187,12 @@ async function AuthenticatedPrendasPage({
   );
 
   return (
-    <AppShell userName={session.user.name} userId={session.user.id}>
+    <AppShell
+      userName={session.user.name}
+      userId={session.user.id}
+      families={context.families}
+      selectedFamilyId={family.id}
+    >
       <section className="space-y-6">
         <div>
           <h2 className="text-2xl font-bold text-fpn-cream">Lista de prendas</h2>

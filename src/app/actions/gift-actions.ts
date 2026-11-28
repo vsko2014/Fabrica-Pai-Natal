@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { gifts, user } from "@/db/schema";
+import { familyMembers, gifts, user } from "@/db/schema";
 import {
   deleteGiftImage,
   uploadGiftImage,
@@ -19,6 +19,7 @@ import {
 import { MAX_GIFT_IMAGE_SIZE_LABEL } from "@/lib/gift-constants";
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { getFamilyContext } from "@/lib/family-context";
 
 type State = {
   error?: string;
@@ -117,7 +118,8 @@ type GiftDestination =
 
 async function getGiftDestination(
   formData: FormData,
-  ownerId: string
+  ownerId: string,
+  familyId: string
 ): Promise<GiftDestination | { error: string }> {
   const rawListType = formData.get("listType");
   if (rawListType !== "wish" && rawListType !== "offer") {
@@ -137,8 +139,14 @@ async function getGiftDestination(
 
   const [recipient] = await db
     .select({ id: user.id })
-    .from(user)
-    .where(eq(user.id, rawRecipientId))
+    .from(familyMembers)
+    .innerJoin(user, eq(familyMembers.userId, user.id))
+    .where(
+      and(
+        eq(familyMembers.familyId, familyId),
+        eq(user.id, rawRecipientId)
+      )
+    )
     .limit(1);
   if (!recipient) {
     return { error: "A pessoa selecionada não existe." };
@@ -155,8 +163,16 @@ export async function createGiftAction(
   if (!session) {
     return { error: "Sessão expirada. Inicie sessão novamente." };
   }
+  const context = await getFamilyContext(session.user.id);
+  if (!context.activeFamily) {
+    return { error: "Crie ou selecione uma família antes de adicionar prendas." };
+  }
 
-  const destination = await getGiftDestination(formData, session.user.id);
+  const destination = await getGiftDestination(
+    formData,
+    session.user.id,
+    context.activeFamily.id
+  );
   if ("error" in destination) return { error: destination.error };
 
   const rawDescription = formData.get("description");
@@ -262,6 +278,7 @@ export async function createGiftAction(
 
     stage = "database";
     await db.insert(gifts).values({
+      familyId: context.activeFamily.id,
       userId: session.user.id,
       listType: destination.listType,
       recipientUserId: destination.recipientUserId,
@@ -320,18 +337,32 @@ export async function updateGiftAction(
   if (!session) {
     return { error: "Sessão expirada. Inicie sessão novamente." };
   }
+  const context = await getFamilyContext(session.user.id);
+  if (!context.activeFamily) {
+    return { error: "Crie ou selecione uma família antes de editar prendas." };
+  }
 
   const [currentGift] = await db
     .select()
     .from(gifts)
-    .where(and(eq(gifts.id, giftId), eq(gifts.userId, session.user.id)))
+    .where(
+      and(
+        eq(gifts.id, giftId),
+        eq(gifts.userId, session.user.id),
+        eq(gifts.familyId, context.activeFamily.id)
+      )
+    )
     .limit(1);
 
   if (!currentGift) {
     return { error: "A prenda não existe ou não pertence à sua conta." };
   }
 
-  const destination = await getGiftDestination(formData, session.user.id);
+  const destination = await getGiftDestination(
+    formData,
+    session.user.id,
+    context.activeFamily.id
+  );
   if ("error" in destination) return { error: destination.error };
 
   const rawDescription = formData.get("description");
@@ -403,7 +434,13 @@ export async function updateGiftAction(
         ...(newImagePath ? { imagePath: newImagePath } : {}),
         updatedAt: new Date(),
       })
-      .where(and(eq(gifts.id, giftId), eq(gifts.userId, session.user.id)))
+      .where(
+        and(
+          eq(gifts.id, giftId),
+          eq(gifts.userId, session.user.id),
+          eq(gifts.familyId, context.activeFamily.id)
+        )
+      )
       .returning({ id: gifts.id });
     if (updatedRows.length === 0) {
       throw new Error("Gift disappeared before the update completed");

@@ -11,6 +11,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { GiftCard } from "@/components/gifts/GiftCard";
 import { GiftIcon } from "@/components/ui/GiftIcon";
 import { PageSkeleton } from "@/components/ui/PageSkeleton";
+import { getFamilyContext } from "@/lib/family-context";
 
 export const instant = false;
 
@@ -27,12 +28,21 @@ async function AuthenticatedOfertasPage() {
   if (!session) {
     redirect("/login?returnTo=%2Fofertas");
   }
+  const context = await getFamilyContext(session.user.id);
+  if (!context.activeFamily) redirect("/familias");
+  const family = context.activeFamily;
 
   const offerRows = await db
     .select({ gift: gifts, recipientName: user.name })
     .from(gifts)
     .leftJoin(user, eq(gifts.recipientUserId, user.id))
-    .where(and(eq(gifts.userId, session.user.id), eq(gifts.listType, "offer")))
+    .where(
+      and(
+        eq(gifts.familyId, family.id),
+        eq(gifts.userId, session.user.id),
+        eq(gifts.listType, "offer")
+      )
+    )
     .orderBy(desc(gifts.createdAt));
 
   const offers = await Promise.all(
@@ -54,7 +64,12 @@ async function AuthenticatedOfertasPage() {
   );
 
   return (
-    <AppShell userName={session.user.name} userId={session.user.id}>
+    <AppShell
+      userName={session.user.name}
+      userId={session.user.id}
+      families={context.families}
+      selectedFamilyId={family.id}
+    >
       <section className="space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

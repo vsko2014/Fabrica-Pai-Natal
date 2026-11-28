@@ -4,11 +4,12 @@ import { notFound, redirect } from "next/navigation";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { gifts, user } from "@/db/schema";
+import { familyMembers, gifts, user } from "@/db/schema";
 import { getSignedUrl } from "@/lib/storage";
 import { AppShell } from "@/components/layout/AppShell";
 import { GiftEditForm } from "@/components/gifts/GiftEditForm";
 import { PageSkeleton } from "@/components/ui/PageSkeleton";
+import { getFamilyContext } from "@/lib/family-context";
 
 export const instant = false;
 
@@ -31,18 +32,33 @@ async function AuthenticatedEditGiftPage({ params }: Props) {
   if (!session) {
     redirect("/login?returnTo=%2Fprendas");
   }
+  const context = await getFamilyContext(session.user.id);
+  if (!context.activeFamily) redirect("/familias");
+  const family = context.activeFamily;
 
   const { giftId } = await params;
   const [[gift], users] = await Promise.all([
     db
       .select()
       .from(gifts)
-      .where(and(eq(gifts.id, giftId), eq(gifts.userId, session.user.id)))
+      .where(
+        and(
+          eq(gifts.id, giftId),
+          eq(gifts.userId, session.user.id),
+          eq(gifts.familyId, family.id)
+        )
+      )
       .limit(1),
     db
       .select({ id: user.id, name: user.name })
-      .from(user)
-      .where(ne(user.id, session.user.id))
+      .from(familyMembers)
+      .innerJoin(user, eq(familyMembers.userId, user.id))
+      .where(
+        and(
+          eq(familyMembers.familyId, family.id),
+          ne(user.id, session.user.id)
+        )
+      )
       .orderBy(asc(user.name)),
   ]);
 
@@ -52,7 +68,12 @@ async function AuthenticatedEditGiftPage({ params }: Props) {
     : "/gift-placeholder.svg";
 
   return (
-    <AppShell userName={session.user.name} userId={session.user.id}>
+    <AppShell
+      userName={session.user.name}
+      userId={session.user.id}
+      families={context.families}
+      selectedFamilyId={family.id}
+    >
       <section className="mx-auto max-w-lg">
         <h2 className="mb-6 text-2xl font-bold text-fpn-cream">Editar prenda</h2>
         <GiftEditForm
